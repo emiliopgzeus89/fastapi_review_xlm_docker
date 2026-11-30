@@ -47,8 +47,16 @@ jobs:
 
       # 4. Instalar dependencias
       - name: Instalar dependencias
-        run: pip install -r requirements-dev.txt
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install pytest httpx
 
-      # 5. Ejecutar pruebas
+      # 5. Verificar dependencias
+      - name: Verificar dependencias
+        run: |
+          python -m pip show fastapi
+          python -m pip show pytest
+
+      # 6. Ejecutar pruebas
       - name: Ejecutar Pytest
         run: pytest -v
