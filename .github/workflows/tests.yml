@@ -94,6 +94,14 @@ jobs:
         run: |
           python mlflow/registrar_experimento.py
 
+      # 9.1 Registrar modelo en Model Registry
+      - name: Registrar modelo en Model Registry
+        if: github.event_name != 'pull_request'
+        env:
+          MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+        run: |
+          python mlflow/registrar_modelo_registry.py
+
       # 10. Crear respaldo de la base de datos
       - name: Respaldar resultados MLflow
         if: always() && github.event_name != 'pull_request'
