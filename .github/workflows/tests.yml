@@ -69,7 +69,7 @@ jobs:
             --workers 1 \
             --backend-store-uri sqlite:///mlflow.db \
             --artifacts-destination ./mlartifacts \
-            --allowed-hosts localhost,127.0.0.1 \
+            --allowed-hosts "localhost:5000,127.0.0.1:5000" \
             > mlflow-server.log 2>&1 &
 
           echo $! > mlflow-server.pid
