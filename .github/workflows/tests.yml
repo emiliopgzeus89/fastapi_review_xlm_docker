@@ -1,8 +1,4 @@
-name: Pruebas automatizadas API
-
-# ==========================================
-# CUÁNDO SE EJECUTA
-# ==========================================
+name: Pipeline MLOps - API XLM-RoBERTa
 
 on:
   push:
@@ -15,21 +11,17 @@ on:
 
   workflow_dispatch:
 
-# ==========================================
-# TAREAS DEL PIPELINE
-# ==========================================
-
 jobs:
 
   test:
 
-    name: Ejecutar pruebas Pytest
+    name: Pruebas e integración MLflow
 
     runs-on: ubuntu-latest
 
     steps:
 
-      # 1. Obtener el código del repositorio
+      # 1. Descargar repositorio
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
@@ -45,7 +37,7 @@ jobs:
       - name: Actualizar pip
         run: python -m pip install --upgrade pip
 
-      # 4. Instalar dependencias
+      # 4. Instalar dependencias API
       - name: Instalar dependencias
         run: |
           python -m pip install -r requirements.txt
@@ -60,3 +52,77 @@ jobs:
       # 6. Ejecutar pruebas
       - name: Ejecutar Pytest
         run: pytest -v
+
+      # 7. Instalar MLflow
+      - name: Instalar MLflow
+        if: github.event_name != 'pull_request'
+        run: |
+          python -m pip install -r requirements-mlflow.txt
+
+      # 8. Iniciar servidor MLflow temporal
+      - name: Iniciar servidor MLflow
+        if: github.event_name != 'pull_request'
+        run: |
+          nohup mlflow server \
+            --host 127.0.0.1 \
+            --port 5000 \
+            --workers 1 \
+            --backend-store-uri sqlite:///mlflow.db \
+            --artifacts-destination ./mlartifacts \
+            --allowed-hosts localhost,127.0.0.1 \
+            > mlflow-server.log 2>&1 &
+
+          echo $! > mlflow-server.pid
+
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:5000/health; then
+              echo "Servidor MLflow disponible"
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          cat mlflow-server.log
+          exit 1
+
+      # 9. Registrar experimento
+      - name: Registrar experimento en MLflow
+        if: github.event_name != 'pull_request'
+        env:
+          MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+        run: |
+          python mlflow/registrar_experimento.py
+
+      # 10. Crear respaldo de la base de datos
+      - name: Respaldar resultados MLflow
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          if [ -f mlflow.db ]; then
+            python - <<'PY'
+          import sqlite3
+
+          source = sqlite3.connect("mlflow.db")
+          destination = sqlite3.connect("mlflow-ci.db")
+
+          source.backup(destination)
+
+          destination.close()
+          source.close()
+
+          print("Respaldo SQLite generado correctamente")
+          PY
+          fi
+
+      # 11. Guardar resultados MLflow
+      - name: Publicar resultados MLflow
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-ci-results
+          path: |
+            mlflow-ci.db
+            mlartifacts/
+            mlflow-server.log
+          if-no-files-found: warn
+          retention-days: 7
